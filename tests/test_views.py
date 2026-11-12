@@ -10,7 +10,8 @@ IDINFO = {"email": "dev@example.com", "name": "Dev Example"}
 @override_settings(GOOGLE_CLIENT_ID="test-client", LOGIN_REDIRECT_URL="/home/")
 class CallbackRedirectTests(TestCase):
     def post(self, next_url=None, **extra):
-        data = {"credential": "jwt"}
+        data = {"credential": "jwt", "g_csrf_token": "tok"}
+        self.client.cookies["g_csrf_token"] = "tok"
         if next_url is not None:
             data["next"] = next_url
         with patch(VERIFY, return_value=IDINFO):
@@ -46,4 +47,46 @@ class CallbackRedirectTests(TestCase):
     def test_user_is_still_logged_in(self):
         self.post("https://evil.example/")
         self.assertTrue(get_user_model().objects.filter(email="dev@example.com").exists())
+        self.assertIn("_auth_user_id", self.client.session)
+
+
+@override_settings(GOOGLE_CLIENT_ID="test-client", LOGIN_URL="/login/")
+class CsrfTokenTests(TestCase):
+    def post(self, cookie=None, body=None):
+        data = {"credential": "jwt"}
+        if body is not None:
+            data["g_csrf_token"] = body
+        if cookie is not None:
+            self.client.cookies["g_csrf_token"] = cookie
+        with patch(VERIFY, return_value=IDINFO) as verify:
+            resp = self.client.post("/accounts/google/callback/", data)
+        return resp, verify
+
+    def assert_refused(self, resp, verify):
+        self.assertEqual(resp["Location"], "/login/")
+        verify.assert_not_called()
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_matching_token_logs_in(self):
+        resp, verify = self.post(cookie="abc123", body="abc123")
+        verify.assert_called_once()
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_missing_cookie_is_refused(self):
+        self.assert_refused(*self.post(body="abc123"))
+
+    def test_missing_body_is_refused(self):
+        self.assert_refused(*self.post(cookie="abc123"))
+
+    def test_mismatch_is_refused(self):
+        self.assert_refused(*self.post(cookie="abc123", body="other"))
+
+    def test_both_empty_is_refused(self):
+        self.assert_refused(*self.post(cookie="", body=""))
+
+    @override_settings(GSI_CSRF_CHECK=False)
+    def test_check_can_be_turned_off(self):
+        resp, verify = self.post()
+        verify.assert_called_once()
         self.assertIn("_auth_user_id", self.client.session)

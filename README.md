@@ -58,13 +58,13 @@ That's it. Users who sign in with Google are automatically logged in (existing a
 ## How It Works
 
 1. User clicks the Google Sign-In button
-2. Google popup opens, user authorizes
-3. Google returns a JWT credential to the JavaScript callback
-4. JavaScript submits the credential to `/accounts/google/callback/` with CSRF token
+2. Google's script sets a short-lived `g_csrf_token` cookie and redirects to Google (redirect mode)
+3. The user picks an account; Google POSTs the JWT `credential` and `g_csrf_token` to `/accounts/google/callback/`
+4. Backend checks that the posted `g_csrf_token` equals the cookie
 5. Backend verifies the JWT using `google-auth` library
 6. If email matches existing user → login
 7. If new email → create user with `unusable_password`, `email_confirmed=True`
-8. Redirect to `LOGIN_REDIRECT_URL` or `?next=` parameter
+8. Redirect to `LOGIN_REDIRECT_URL`, or to the posted `next` when it is on this site
 
 ## Settings
 
@@ -74,6 +74,7 @@ That's it. Users who sign in with Google are automatically logged in (existing a
 | `LOGIN_REDIRECT_URL` | `"/"` | Where to redirect after login |
 | `LOGIN_URL` | `"/accounts/login/"` | Where to redirect on error |
 | `GSI_CALLBACK` | `None` | Post-login hook (see below) |
+| `GSI_CSRF_CHECK` | `True` | Check Google's `g_csrf_token` cookie against the posted value |
 
 ## Post-Login Hook
 
@@ -127,4 +128,5 @@ python runtests.py
 
 ## Changelog
 
+- 0.1.2: Google's `g_csrf_token` double-submit check (cookie set by Google's script, `SameSite=None`, 5 minutes, must equal the posted value). Without it a forged form could log the visitor into another Google account. A failed check redirects to `LOGIN_URL` with "Google sign-in expired. Please try again." Emergency off switch: `GSI_CSRF_CHECK = False`.
 - 0.1.1: the `next` POST parameter is followed only when it points to this site (`url_has_allowed_host_and_scheme`); other hosts fall back to `LOGIN_REDIRECT_URL`. Before, it was an open redirect.

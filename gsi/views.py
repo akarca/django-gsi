@@ -4,6 +4,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.shortcuts import redirect
+from django.utils.crypto import constant_time_compare
+from django.utils.translation import gettext as _
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -31,6 +33,15 @@ def google_callback(request):
 
     from google.oauth2 import id_token
     from google.auth.transport import requests as google_requests
+
+    if not csrf_token_ok(request):
+        logger.warning(
+            "Google Sign-In: g_csrf_token missing or mismatched (cookie=%s, body=%s)",
+            bool(request.COOKIES.get(CSRF_FIELD)),
+            bool(request.POST.get(CSRF_FIELD)),
+        )
+        messages.error(request, _("Google sign-in expired. Please try again."))
+        return redirect(get_login_url())
 
     credential = request.POST.get("credential", "")
     if not credential:
@@ -85,6 +96,20 @@ def google_callback(request):
     if next_url:
         return redirect(next_url)
     return redirect(get_login_redirect_url())
+
+
+CSRF_FIELD = "g_csrf_token"
+
+
+def csrf_token_ok(request):
+    """Google's double-submit check: the g_csrf_token cookie (set by Google's script on this site,
+    SameSite=None, 5 minutes) must equal the g_csrf_token Google posts back. Stops a forged form
+    from logging the visitor into someone else's account. GSI_CSRF_CHECK = False turns it off."""
+    if not getattr(settings, "GSI_CSRF_CHECK", True):
+        return True
+    cookie = request.COOKIES.get(CSRF_FIELD, "")
+    body = request.POST.get(CSRF_FIELD, "")
+    return bool(cookie) and constant_time_compare(cookie, body)
 
 
 def safe_next_url(request, url):
