@@ -118,3 +118,13 @@ One Client ID works for all your sites.
 ## License
 
 MIT
+
+## Development
+
+```bash
+python runtests.py
+```
+
+## Changelog
+
+- 0.1.1: the `next` POST parameter is followed only when it points to this site (`url_has_allowed_host_and_scheme`); other hosts fall back to `LOGIN_REDIRECT_URL`. Before, it was an open redirect.

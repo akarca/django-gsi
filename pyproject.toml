@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-gsi"
-version = "0.1.0"
+version = "0.1.1"
 description = "Minimal Google Sign-In for Django — one Client ID, any project"
 readme = "README.md"
 license = {text = "MIT"}
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/akarca/django-google-auth"
+Homepage = "https://github.com/akarca/django-gsi"
 
 [tool.setuptools.packages.find]
 include = ["gsi*"]

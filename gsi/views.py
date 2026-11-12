@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.shortcuts import redirect
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -80,10 +81,20 @@ def google_callback(request):
             callback = import_string(callback)
         callback(request, user, created)
 
-    next_url = request.POST.get("next", "")
+    next_url = safe_next_url(request, request.POST.get("next", ""))
     if next_url:
         return redirect(next_url)
     return redirect(get_login_redirect_url())
+
+
+def safe_next_url(request, url):
+    """`url` if it stays on this site, else "" (no open redirect to another host)."""
+    url = (url or "").strip()
+    if url and url_has_allowed_host_and_scheme(
+        url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return url
+    return ""
 
 
 def _create_user(email, name):
